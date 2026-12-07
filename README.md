@@ -1,4 +1,11 @@
+<div align="center">
+<img width="265" height="265" alt="nbpulse" src="https://github.com/user-attachments/assets/61085a6a-e8cb-4c18-9b31-63e7e083c753" />
+</div>
+
 # nbpulse
+
+**A Pulse of Life for interactive Python (Jupyter) Notebook Sessions**
+
 
 nbpulse is a small server for live notebook courses.
 Participants work in their own Jupyter, VS Code, or Colab notebooks.
