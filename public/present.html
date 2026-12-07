@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Presenter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root { --blue:#00549f; --blue-soft:#e3edf7; --ink:#1c2533; --muted:#5f6b7a; --line:#d9e0e8; --paper:#f6f8fa;
+    --green:#3f8a1a; --green-soft:#e6f2de; --red:#b3061a; --red-soft:#f9e1e3; --amber:#9a6200; --amber-soft:#fdf0d5; --cell:14px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.45 "Atkinson Hyperlegible Next", system-ui, sans-serif; }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 4px 10px; }
+  button:hover { border-color: var(--blue); }
+  button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  button.quiet { border-color: transparent; background: none; color: var(--muted); padding: 4px 6px; }
+  button.quiet:hover { color: var(--ink); }
+  button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+  input, textarea { border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; background: #fff; }
+  .muted { color: var(--muted); }
+  .num { font-variant-numeric: tabular-nums; }
+
+  header { display: flex; align-items: center; gap: 22px; padding: 12px 22px; background: #fff; border-bottom: 1px solid var(--line); flex-wrap: wrap; position: sticky; top: 0; z-index: 2; }
+  header h1 { font-size: 1.1rem; margin: 0; }
+  .pulse { display: flex; gap: 18px; }
+  .pulse b { font-size: 1.15rem; }
+  .timer { display: flex; align-items: center; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+  .timer .left { font-weight: 700; font-size: 1.15rem; min-width: 7ch; text-align: right; }
+  .timer .over { color: var(--amber); }
+  .timer input { width: 13ch; }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 22px; padding: 20px 22px; align-items: start; }
+  @media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } }
+  section.panel { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  section.panel + section.panel { margin-top: 16px; }
+  h2 { font-size: 1rem; margin: 0 0 10px; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+
+  /* The class as traces: one row per participant, one square per code cell of the notebook. */
+  .notebook + .notebook { margin-top: 26px; }
+  .trace { display: grid; grid-template-columns: 170px max-content minmax(140px, 1fr); column-gap: 14px; align-items: center; }
+  .trace > * { padding: 5px 0; border-top: 1px solid var(--line); }
+  .trace > .head { border-top: none; padding-bottom: 6px; }
+  .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who small { display: block; color: var(--muted); }
+  .cells { display: flex; gap: 2px; }
+  .cell { width: var(--cell); height: var(--cell); border-radius: 3px; background: #eef1f5; flex: none; position: relative; }
+  .cell.ran { background: var(--blue); }
+  .cell.ex { border-radius: 50%; box-shadow: inset 0 0 0 2px #b8c4d2; }
+  .cell.ex.ran { box-shadow: none; }
+  .cell.ex.solved { background: var(--green); }
+  .cell.ex.stuck { background: var(--amber); }
+  .cell.ex.bonus { box-shadow: inset 0 0 0 2px #dde3ea; }
+  .cell.ex.bonus.ran { box-shadow: none; }
+  .cell.ex.bonus.solved { background: #9cc58a; }
+  .cell.error { background: var(--red); }
+  .cell.here::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--ink); }
+  .heat .cell { background: var(--blue); }
+  .heat .cell.ex { border-radius: 50%; box-shadow: none; }
+  .exlabels { display: flex; gap: 2px; font-size: 11px; color: var(--muted); }
+  .exlabels span { width: var(--cell); text-align: center; flex: none; }
+  .state { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+  .tag { border-radius: 5px; padding: 1px 7px; font-size: 13px; white-space: nowrap; }
+  .tag.stuck { background: var(--amber-soft); color: var(--amber); font-weight: 700; }
+  .tag.error { background: var(--red-soft); color: var(--red); }
+  .tag.idle { background: #eef1f5; color: var(--muted); }
+  .tag.done { background: var(--green-soft); color: var(--green); }
+  .ago { color: var(--muted); white-space: nowrap; }
+  .summary { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
+  .summary .ex { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; min-width: 150px; }
+  .summary .ex b { display: block; font-size: .92rem; }
+  .summary .ex.bonus { border-style: dashed; color: var(--muted); }
+  .summary .ex.bonus .meter i { background: #9cc58a; }
+  .core-done { font-size: .9rem; font-weight: 400; margin-left: 10px; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--muted); font-size: 13px; margin-top: 14px; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .empty { color: var(--muted); padding: 14px 0; }
+  .stats { display: flex; gap: 10px; flex-wrap: wrap; align-items: stretch; margin-bottom: 14px; }
+  .stat { display: grid; grid-template-rows: auto auto auto; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; min-width: 118px; }
+  .stat b { font-size: 1.5rem; line-height: 1.1; }
+  .stat small { font-size: 12px; }
+  .stat.warn { border-color: #e9c77d; background: var(--amber-soft); }
+  .stat.warn b { color: var(--amber); }
+  .spark { display: grid; align-content: center; gap: 4px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 12px; flex: 1 1 200px; }
+  .spark svg { width: 100%; height: 44px; }
+  .spark-empty { display: grid; align-content: center; padding: 8px 12px; border: 1px dashed var(--line); border-radius: 8px; font-size: 12px; flex: 1 1 200px; }
+  .swatch { display: inline-block; width: 10px; height: 3px; border-radius: 2px; vertical-align: middle; margin: 0 4px 0 8px; }
+  .swatch:first-child { margin-left: 0; }
+  .controls { display: flex; gap: 16px; align-items: center; margin: 0 0 18px; flex-wrap: wrap; }
+  .segs { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  .segs .seg { border: none; border-radius: 0; padding: 4px 12px; }
+  .segs .seg + .seg { border-left: 1px solid var(--line); }
+  .segs .seg.on { background: var(--blue); color: #fff; }
+  .meter { height: 4px; background: #eef1f5; border-radius: 2px; margin: 5px 0 4px; overflow: hidden; }
+  .meter i { display: block; height: 100%; background: var(--green); }
+  .presence { display: inline-block; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid #b8c4d2; margin-right: 6px; vertical-align: 1px; }
+  .presence.on { background: var(--green); border-color: var(--green); }
+  .tags { display: flex; gap: 6px; flex-wrap: wrap; }
+  .cell.trying { background: #e8a7ae; }
+  .group { margin-top: 10px; }
+  .group-head, .group summary { font-weight: 700; padding: 6px 0 2px; }
+  .group summary { color: var(--ink); margin-top: 0; }
+  .legend i.presence { margin-right: 0; }
+
+  body.hide-names .who .real { visibility: hidden; }
+  body.hide-names .who .real::before { content: attr(data-nick); visibility: visible; }
+
+  .poll-option { position: relative; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin-top: 6px; display: flex; justify-content: space-between; }
+  .poll-option .bar { position: absolute; inset: 0 auto 0 0; background: var(--blue-soft); transition: width .4s; }
+  .poll-option span { position: relative; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .presets { display: grid; gap: 4px; margin-top: 8px; }
+  .presets button { text-align: left; }
+  details summary { cursor: pointer; color: var(--muted); margin-top: 12px; }
+  .custom { display: grid; gap: 6px; margin-top: 8px; }
+  .q { padding: 8px 0; border-top: 1px solid var(--line); display: flex; gap: 10px; align-items: flex-start; }
+  .q:first-of-type { border-top: none; }
+  .q .votes { font-weight: 700; min-width: 2ch; text-align: right; }
+  .q.answered { opacity: .55; }
+  .q .text { flex: 1; min-width: 0; }
+  .q-actions { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+  .q-actions button { padding: 2px 8px; }
+  .row { display: inline-flex; gap: 6px; align-items: center; }
+  .hide-btn { visibility: hidden; padding: 1px 8px; }
+  .trace > div:hover .hide-btn, .hide-btn:focus { visibility: visible; }
+  .badge { border-radius: 5px; padding: 1px 7px; font-size: 13px; background: var(--amber-soft); color: var(--amber); font-weight: 700; }
+  .q.pending { background: var(--amber-soft); border-radius: 6px; padding: 8px; }
+  .settings { display: grid; gap: 14px; }
+  .settings h3 { font-size: .95rem; margin: 0 0 6px; }
+  .settings .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .settings input, .settings select { flex: 1; min-width: 0; }
+  .hidden-list { display: grid; gap: 4px; }
+  .hidden-list div { display: flex; justify-content: space-between; align-items: center; }
+  .warn-line { color: var(--red); }
+  .login { max-width: 360px; margin: 18vh auto; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 22px; display: grid; gap: 10px; }
+  @media (prefers-reduced-motion: reduce) { .poll-option .bar { transition: none; } }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="/widget.js"></script>
+<script>
+const sid = location.pathname.split("/").filter(Boolean).pop();
+const params = new URLSearchParams(location.search);
+if (params.get("key")) { localStorage.setItem(`nbp:key:${sid}`, params.get("key")); const rest = new URLSearchParams(params); rest.delete("key"); window.history.replaceState(null, "", location.pathname + (rest.size ? `?${rest}` : "")); }
+let key = localStorage.getItem(`nbp:key:${sid}`);
+const app = document.getElementById("app");
+let state = null, serverOffset = 0, failure = null;
+
+function fill(el, ...children) {
+  el.replaceChildren(...children.flat(Infinity).filter((c) => c != null && c !== false));
+}
+function h(tag, props, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "class") el.className = v;
+    else if (k === "style") el.style.cssText = v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of children.flat(Infinity)) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
+  return el;
+}
+async function call(method, path, data) {
+  const r = await fetch(`/api/present/${sid}${path}`, { method, headers: { "Content-Type": "application/json", "x-presenter-key": key || "" }, body: data ? JSON.stringify(data) : undefined });
+  const json = await r.json().catch(() => ({}));
+  if (r.status === 503) { fill(app, h("div", { class: "login" }, h("b", {}, "Presenter view is off"), h("span", { class: "muted" }, json.error))); throw new Error(json.error); }
+  if (r.status === 401) { key = null; localStorage.removeItem(`nbp:key:${sid}`); renderLogin(json.error); throw new Error(json.error); }
+  if (!r.ok) throw new Error(json.error || r.statusText);
+  return json;
+}
+const now = () => Date.now() + serverOffset;
+function ago(t) {
+  const s = Math.max(0, Math.round((now() - t) / 1000));
+  return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h`;
+}
+// The cells and exercises of a notebook, as its participants report them.
+function notebook(group) {
+  const latest = [...group].sort((a, b) => b.snap.t - a.snap.t);
+  const withExercises = latest.find((p) => p.snap.exercises?.length);
+  return { total: Math.max(0, ...group.map((p) => p.snap.total || 0)), exercises: withExercises?.snap.exercises || [] };
+}
+
+function renderLogin(message) {
+  const input = h("input", { type: "password", placeholder: "Presenter key", "aria-label": "Presenter key" });
+  fill(app, h("form", { class: "login", onsubmit: (e) => { e.preventDefault(); key = input.value; localStorage.setItem(`nbp:key:${sid}`, key); start(); } },
+    h("b", {}, `Presenter view of session ${sid}`), input, message ? h("span", { class: "muted" }, message) : null, h("button", { class: "primary" }, "Open")));
+  input.focus();
+}
+
+// Layout: static shell with slots, so that forms keep their input while the data refreshes.
+const slots = { pulse: h("div", { class: "pulse" }), timer: h("div", { class: "timer" }), class: h("div"), poll: h("div"), questions: h("div"), settings: h("div", { class: "settings" }), title: h("span", {}, "Live session") };
+const blockLabel = h("input", { value: "Exercise time", "aria-label": "Label of the exercise block" });
+let hideNames = false;
+function shell() {
+  fill(app, 
+    h("header", {}, h("h1", {}, slots.title, " ", h("span", { class: "muted" }, sid)), slots.pulse, slots.timer),
+    h("div", { class: "layout" },
+      h("div", {}, h("section", { class: "panel" },
+        h("h2", {}, "Class", h("span", { class: "row" },
+          h("a", { href: `/s/${sid}`, target: "_blank", class: "muted" }, "Session page"), " ",
+          h("button", { class: "quiet", onclick: (e) => { hideNames = !hideNames; document.body.classList.toggle("hide-names", hideNames); e.target.textContent = hideNames ? "Show names" : "Hide names"; } }, "Hide names"))),
+        slots.class)),
+      h("div", {},
+        h("section", { class: "panel" }, h("h2", {}, "Poll"), slots.poll, pollStarter()),
+        h("section", { class: "panel" }, h("h2", {}, "Questions"), slots.questions),
+        h("section", { class: "panel" }, h("h2", {}, "Session"), slots.settings, resetForm()))));
+}
+
+function pollStarter() {
+  const text = h("input", { placeholder: "Question", "aria-label": "Poll question" });
+  const options = h("textarea", { rows: 4, placeholder: "One option per line", "aria-label": "Poll options" });
+  const presets = h("div", { class: "presets" });
+  const start = (poll) => call("POST", "/poll", poll).then(refresh).catch((e) => alertLine(e.message));
+  const showPresets = () => fill(presets, (state?.presets || []).map((p) => h("button", { onclick: () => start(p) }, p.text)));
+  setTimeout(showPresets, 0);
+  slots.presetsFill = showPresets;
+  return h("div", {},
+    h("details", {}, h("summary", {}, "Start a prepared poll"), presets),
+    h("details", {}, h("summary", {}, "Start your own poll"),
+      h("form", { class: "custom", onsubmit: (e) => { e.preventDefault(); start({ text: text.value, options: options.value.split("\n") }).then(() => { text.value = ""; options.value = ""; }); } },
+        text, options, h("button", { class: "primary" }, "Start poll"))));
+}
+let alertTimer;
+function alertLine(message) {
+  slots.pulse.dataset.alert = message;
+  clearTimeout(alertTimer);
+  alertTimer = setTimeout(() => { delete slots.pulse.dataset.alert; renderPulse(); }, 4000);
+  renderPulse();
+}
+
+// ?scale=0.1 shortens all time thresholds, for trying the dashboard with a short simulation.
+const SCALE = Number(params.get("scale")) || 1;
+const ONLINE_MS = 90_000 * SCALE, ACTIVE_MS = 5 * 60_000 * SCALE, AWAY_MS = 10 * 60_000 * SCALE, ERROR_MS = 2 * 60_000 * SCALE, LATE_MS = 15 * 60_000 * SCALE;
+let view = params.get("view") || localStorage.getItem("nbp:view") || "all";
+let grouped = params.has("group") ? params.get("group") === "1" : localStorage.getItem("nbp:grouped") === "1";
+const historyKey = `nbp:history:${sid}`;
+let samples = JSON.parse(localStorage.getItem(historyKey) || "[]");
+
+function people() {
+  // One entry per participant: the snapshot of the notebook they worked on last, and their heartbeat.
+  const byPid = {};
+  for (const p of state.progress) if (!byPid[p.pid] || byPid[p.pid].snap.t < p.t) byPid[p.pid] = { pid: p.pid, snap: p };
+  for (const [pid, beat] of Object.entries(state.presence || {})) (byPid[pid] ||= { pid, snap: null }).beat = beat;
+  const firsts = Object.values(state.first || {});
+  const start = firsts.length ? Math.min(...firsts) : now();
+  return Object.values(byPid).filter((p) => !state.hidden?.[p.pid]).map((p) => {
+    const lastCell = p.snap?.t || 0;
+    const lastBeat = p.beat?.t || 0;
+    const first = state.first?.[p.pid] || Math.min(lastCell || Infinity, lastBeat || Infinity);
+    return { ...p, name: p.snap?.name || p.beat?.name || "", first, late: first - start > LATE_MS,
+      seen: Math.max(lastCell, lastBeat), online: now() - lastBeat < ONLINE_MS, active: now() - lastCell < ACTIVE_MS };
+  });
+}
+
+function statusOf(p, core, solved) {
+  const s = p.snap;
+  if (state.stuck[p.pid] && state.stuck[p.pid].nb === s.nb) return "stuck";
+  if (s.error && now() - s.t > ERROR_MS) return "help";
+  if (!p.online && now() - p.seen > AWAY_MS) return "away";
+  if (core.length && core.every((e) => solved(p.pid, e.n)?.ok)) return "done";
+  return "working";
+}
+
+function sample(all) {
+  const last = samples[samples.length - 1];
+  if (last && now() - last[0] < 30_000 * SCALE) return;
+  samples.push([now(), all.filter((p) => p.online).length, all.filter((p) => p.active).length]);
+  samples = samples.filter(([t]) => now() - t < 6 * 3600_000);
+  localStorage.setItem(historyKey, JSON.stringify(samples));
+}
+
+function sparkline() {
+  const w = 240, ht = 44;
+  if (samples.length < 2) return h("div", { class: "muted spark-empty" }, "The history of the last hours appears here.");
+  const t0 = samples[0][0], t1 = Math.max(samples[samples.length - 1][0], t0 + 1);
+  const max = Math.max(1, ...samples.map(([, o, a]) => Math.max(o, a)));
+  const line = (i) => samples.map((r) => `${((r[0] - t0) / (t1 - t0) * w).toFixed(1)},${(ht - 2 - (r[i] / max) * (ht - 6)).toFixed(1)}`).join(" ");
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", `0 0 ${w} ${ht}`);
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", "Online and active participants over time");
+  svg.innerHTML = `<polyline points="${line(1)}" fill="none" stroke="#8ebae5" stroke-width="2" vector-effect="non-scaling-stroke"/><polyline points="${line(2)}" fill="none" stroke="#00549f" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
+  const since = new Date(t0 - serverOffset).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return h("div", { class: "spark" }, svg, h("div", { class: "muted" }, h("i", { class: "swatch", style: "background:#8ebae5" }), "online ", h("i", { class: "swatch", style: "background:#00549f" }), "ran a cell, since ", since));
+}
+
+function renderPulse() {
+  if (!state) return;
+  const all = people();
+  const online = all.filter((p) => p.online).length;
+  const help = all.filter((p) => state.stuck[p.pid] || (p.snap?.error && now() - p.snap.t > ERROR_MS)).length;
+  const pending = state.questions.filter((q) => q.pending && !q.hidden).length;
+  fill(slots.pulse,
+    h("span", {}, h("b", { class: "num" }, online), " online"),
+    h("span", { style: help ? "color:var(--amber)" : null }, h("b", { class: "num" }, help), " need help"),
+    state.settings?.paused ? h("span", { class: "badge" }, "Live widgets paused") : null,
+    pending ? h("span", { class: "badge" }, `${pending} ${pending === 1 ? "question waits" : "questions wait"} for approval`) : null,
+    slots.pulse.dataset.alert ? h("span", { style: "color:var(--red)" }, slots.pulse.dataset.alert) : null,
+    failure ? h("span", { style: "color:var(--red)" }, failure) : null);
+}
+
+function renderStats(all) {
+  const count = (f) => all.filter(f).length;
+  const help = count((p) => (state.stuck[p.pid]) || (p.snap?.error && now() - p.snap.t > ERROR_MS));
+  const stat = (n, label, detail, tone) => h("div", { class: "stat" + (tone ? ` ${tone}` : "") }, h("b", { class: "num" }, n), h("span", {}, label), detail ? h("small", { class: "muted" }, detail) : null);
+  return h("div", { class: "stats" },
+    stat(count((p) => p.online), "online now", "notebook or session page open"),
+    stat(count((p) => p.active), "ran a cell", "in the last 5 min"),
+    stat(help, "need help", "stuck, or an error for 2 min", help ? "warn" : null),
+    stat(count((p) => !p.online && now() - p.seen > AWAY_MS), "away", "no sign for 10 min"),
+    stat(all.length, "joined", `${count((p) => p.late)} more than 15 min late`),
+    sparkline());
+}
+
+function controls() {
+  const seg = (value, label) => h("button", { class: "seg" + (view === value ? " on" : ""), "aria-pressed": String(view === value),
+    onclick: () => { view = value; localStorage.setItem("nbp:view", view); renderClass(); } }, label);
+  return h("div", { class: "controls" },
+    h("div", { class: "segs", role: "group", "aria-label": "Rows" }, seg("all", "Everyone"), seg("attention", "Needs attention")),
+    h("label", {}, h("input", { type: "checkbox", checked: grouped, onchange: (e) => { grouped = e.target.checked; localStorage.setItem("nbp:grouped", grouped ? "1" : "0"); renderClass(); } }), " Group by status"));
+}
+
+const GROUPS = [["help", "Needs help"], ["working", "Working"], ["done", "Finished the core"], ["away", "Away"]];
+
+async function renderClass() {
+  const all = people();
+  sample(all);
+  const withNotebook = all.filter((p) => p.snap);
+  if (!all.length) return fill(slots.class, controls(), h("div", { class: "empty" }, "Nobody has connected yet. Participants appear here when they run the live cell of a notebook."));
+  const byNb = {};
+  for (const p of withNotebook) (byNb[p.snap.nb] ||= []).push(p);
+  const order = Object.keys(byNb).sort((a, b) => byNb[b].length - byNb[a].length || a.localeCompare(b));
+  const blocks = [renderStats(all), controls()];
+  const webOnly = all.length - withNotebook.length;
+  for (const nb of order) {
+    const group = byNb[nb];
+    const info = notebook(group);
+    const total = info.total;
+    const exercises = info.exercises || [];
+    const exAt = Object.fromEntries(exercises.map((e) => [e.cell, e.n]));
+    const titles = state.exercises[nb] || {};
+    const bonusSet = new Set(state.bonus?.[nb] || []);
+    const isBonus = (n) => bonusSet.has(n);
+    const core = exercises.filter((e) => !isBonus(e.n));
+    const solved = (pid, n) => state.solved[`${pid}|${nb}|${n}`];
+    const rows = group.map((p) => {
+      const ran = new Set(p.snap.ran);
+      const status = statusOf(p, core, solved);
+      const count = (list) => list.filter((e) => solved(p.pid, e.n)?.ok).length;
+      return { p, ran, status, done: count(core), bonusDone: count(exercises.filter((e) => isBonus(e.n))), progress: total ? Math.min(1, ran.size / total) : 0 };
+    });
+    const rank = { stuck: 0, help: 1, working: 2, done: 3, away: 4 };
+    rows.sort((a, b) => rank[a.status] - rank[b.status] || a.progress - b.progress);
+    const progresses = rows.map((r) => r.progress).sort((a, b) => a - b);
+    const median = progresses[Math.floor(progresses.length / 2)] || 0;
+    const coreDone = core.length ? group.filter((p) => core.every((e) => solved(p.pid, e.n)?.ok)).length : 0;
+
+    const counts = Array.from({ length: total }, (_, i) => group.filter((p) => p.snap.ran.includes(i)).length);
+    const most = Math.max(1, group.length);
+    const heat = h("div", { class: "cells heat" }, counts.map((c, i) => h("div", { class: "cell" + (exAt[i] ? " ex" : "") + (isBonus(exAt[i]) ? " bonus" : ""), style: `opacity:${0.08 + 0.92 * (c / most)}`, title: `Cell ${i + 1}: ${c} of ${most}` })));
+    const labels = h("div", { class: "exlabels" }, counts.map((_, i) => h("span", {}, exAt[i] || "")));
+    const summary = h("div", { class: "summary" }, exercises.map((e) => {
+      const solvedBy = group.filter((p) => solved(p.pid, e.n)?.ok).length;
+      const reached = group.filter((p) => p.snap.ran.includes(e.cell) || solved(p.pid, e.n)).length;
+      const stuck = group.filter((p) => state.stuck[p.pid]?.nb === nb && state.stuck[p.pid]?.ex == e.n).length;
+      return h("div", { class: "ex" + (isBonus(e.n) ? " bonus" : "") }, h("b", {}, `${e.n}. ${titles[e.n] || "Exercise"}${isBonus(e.n) ? " (bonus)" : ""}`),
+        h("div", { class: "meter", title: `${solvedBy} of ${group.length} solved` }, h("i", { style: `width:${(100 * solvedBy) / group.length}%` })),
+        h("span", { class: "num" }, `${solvedBy} of ${group.length} solved, ${reached} reached`), stuck ? h("span", { style: "color:var(--amber)" }, `, ${stuck} stuck`) : null);
+    }));
+
+    const row = ({ p, ran, status, done, bonusDone, progress }) => {
+      const s = p.snap;
+      const nick = NBPulse.nickname(p.pid);
+      const stuck = status === "stuck" ? state.stuck[p.pid] : null;
+      const cells = h("div", { class: "cells" }, Array.from({ length: total }, (_, i) => {
+        const n = exAt[i];
+        const cls = ["cell"];
+        if (n) cls.push("ex");
+        if (isBonus(n)) cls.push("bonus");
+        if (ran.has(i)) cls.push("ran");
+        if (n && solved(p.pid, n)?.ok) cls.push("solved");
+        else if (n && stuck?.ex == n) cls.push("stuck");
+        if (s.error && s.cell === i) cls.push(status === "help" ? "error" : "trying");
+        if (s.cell === i) cls.push("here");
+        return h("div", { class: cls.join(" "), title: `Cell ${i + 1}${n ? `, ${isBonus(n) ? "bonus " : ""}exercise ${n}` : ""}` });
+      }));
+      const tags = [];
+      if (stuck) tags.push(h("span", { class: "tag stuck" }, `Stuck at exercise ${stuck.ex} for ${ago(stuck.t)}`));
+      else if (status === "help") tags.push(h("span", { class: "tag error" }, `${s.error} in cell ${s.cell + 1} for ${ago(s.t)}`));
+      else if (status === "away") tags.push(h("span", { class: "tag idle" }, `Away for ${ago(p.seen)}`));
+      if (done || bonusDone) tags.push(h("span", { class: "tag done" }, `${done} of ${core.length} solved${bonusDone ? `, ${bonusDone} bonus` : ""}`));
+      const joined = new Date(p.first - serverOffset).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      return [
+        h("div", { class: "who" },
+          h("span", { class: "presence" + (p.online ? " on" : ""), title: p.online ? "Notebook open" : "Notebook not open" }),
+          h("span", { class: "real", "data-nick": nick }, p.name || nick),
+          h("small", { class: "num" }, `${Math.round(progress * 100)}% of cells`, p.late ? `, joined ${joined}` : "")),
+        cells,
+        h("div", { class: "state" }, h("span", { class: "tags" }, tags), h("span", { class: "row" },
+          h("button", { class: "quiet hide-btn", title: "Hide this participant from the dashboard, and their questions from everyone", onclick: () => hideParticipant(p.pid, p.name || nick, true) }, "Hide"),
+          h("span", { class: "ago num", title: "Last cell run" }, ago(s.t)))),
+      ];
+    };
+    const visible = view === "attention" ? rows.filter((r) => r.status === "stuck" || r.status === "help") : rows;
+    const head = [h("div", { class: "head muted" }, "All"), h("div", { class: "head" }, labels, heat), h("div", { class: "head muted" }, `${group.length} in this chapter, median ${Math.round(median * 100)}% of cells`)];
+    let body;
+    if (!visible.length) body = [h("div", { class: "trace" }, head), h("div", { class: "empty" }, "Nobody needs help in this chapter right now.")];
+    else if (!grouped) body = [h("div", { class: "trace" }, head, visible.flatMap(row))];
+    else body = [h("div", { class: "trace" }, head), GROUPS.map(([key, label]) => {
+      const members = visible.filter((r) => (key === "help" ? r.status === "stuck" || r.status === "help" : r.status === key));
+      if (!members.length) return null;
+      const grid = h("div", { class: "trace" }, members.flatMap(row));
+      const title = h("span", { class: "group-title" }, `${label} `, h("span", { class: "muted num" }, members.length));
+      return key === "away" || key === "done"
+        ? h("details", { class: "group" }, h("summary", {}, title), grid)
+        : h("div", { class: "group" }, h("div", { class: "group-head" }, title), grid);
+    })];
+    const heading = h("h2", {}, state.chapters?.[nb] || nb, core.length ? h("span", { class: "core-done muted num" }, `${coreDone} of ${group.length} finished the core`) : null);
+    blocks.push(h("div", { class: "notebook" }, heading, summary, body));
+  }
+  if (webOnly) blocks.push(h("div", { class: "muted", style: "margin-top:14px" }, `${webOnly} ${webOnly === 1 ? "person follows" : "people follow"} only on the session page.`));
+  blocks.push(h("div", { class: "legend" },
+    h("span", {}, h("i", { class: "presence on" }), "notebook open"),
+    h("span", {}, h("i", { class: "cell ran" }), "cell ran"),
+    h("span", {}, h("i", { class: "cell ex" }), "exercise"),
+    h("span", {}, h("i", { class: "cell ex solved" }), "solved"),
+    h("span", {}, h("i", { class: "cell ex bonus" }), "bonus exercise"),
+    h("span", {}, h("i", { class: "cell ex stuck" }), "stuck"),
+    h("span", {}, h("i", { class: "cell trying" }), "last cell failed"),
+    h("span", {}, h("i", { class: "cell error" }), "failed for 2 min")));
+  const open = [...slots.class.querySelectorAll("details.group")].filter((d) => d.open).map((d) => d.querySelector(".group-title")?.firstChild?.textContent);
+  fill(slots.class, ...blocks);
+  slots.class.querySelectorAll("details.group").forEach((d) => { if (open.includes(d.querySelector(".group-title")?.firstChild?.textContent)) d.open = true; });
+}
+
+function renderTimer() {
+  const block = state?.block;
+  const left = block ? block.until - now() : 0;
+  const set = (minutes) => call("PUT", "/block", { minutes, label: blockLabel.value }).then(refresh);
+  const add = (m) => set((block && left > 0 ? left / 60000 : 0) + m);
+  fill(slots.timer,
+    block ? h("span", {}, block.label) : null,
+    block ? h("span", { class: "left num" + (left <= 0 ? " over" : "") }, left <= 0 ? "Time is up" : `${Math.floor(left / 60000)}:${String(Math.floor((left % 60000) / 1000)).padStart(2, "0")}`) : null,
+    block ? null : blockLabel,
+    [10, 15, 20, 25].map((m) => h("button", { onclick: () => add(m) }, block ? `+${m}` : `${m} min`)),
+    block ? h("button", { class: "quiet", onclick: () => set(0) }, "End") : null);
+}
+
+function renderPoll() {
+  const poll = state.poll;
+  if (!poll) return fill(slots.poll, h("div", { class: "empty" }, "No poll is running."));
+  const max = Math.max(1, ...poll.counts);
+  fill(slots.poll, 
+    h("div", {}, h("b", {}, poll.text)),
+    h("div", { class: "muted num" }, `${poll.total} ${poll.total === 1 ? "answer" : "answers"}`, poll.open ? "" : ", closed", poll.reveal ? ", results visible to participants" : ""),
+    poll.options.map((o, i) => h("div", { class: "poll-option" }, h("div", { class: "bar", style: `width:${(100 * poll.counts[i]) / max}%` }), h("span", {}, o), h("span", { class: "num" }, poll.counts[i]))),
+    h("div", { class: "actions" },
+      h("button", { onclick: () => call("PATCH", "/poll", { open: !poll.open }).then(refresh) }, poll.open ? "Close poll" : "Reopen poll"),
+      h("button", { onclick: () => call("PATCH", "/poll", { reveal: !poll.reveal }).then(refresh) }, poll.reveal ? "Hide results" : "Show results to everyone"),
+      h("button", { class: "quiet", onclick: () => call("DELETE", "/poll").then(refresh) }, "Remove")));
+}
+
+function renderQuestions() {
+  const qs = state.questions;
+  if (!qs.length) return fill(slots.questions, h("div", { class: "empty" }, "No questions yet."));
+  const act = (q, data) => call("PATCH", `/questions/${q.id}`, data).then(refresh).catch((e) => alertLine(e.message));
+  const visible = qs.filter((q) => !q.hidden);
+  const hiddenCount = qs.length - visible.length;
+  fill(slots.questions, ...visible.map((q) => h("div", { class: "q" + (q.answered ? " answered" : "") + (q.pending ? " pending" : "") },
+    h("span", { class: "votes num", title: "Votes" }, q.votes),
+    h("div", { class: "text" }, q.text, h("div", { class: "muted" }, [q.pending ? "waits for approval, only the author sees it" : null, q.name, `${ago(q.t)} ago`].filter(Boolean).join(", ")),
+    h("div", { class: "q-actions" }, q.pending
+      ? h("button", { onclick: () => act(q, { approved: true }) }, "Approve")
+      : h("button", { class: "quiet", onclick: () => act(q, { answered: !q.answered }) }, q.answered ? "Reopen" : "Answered"),
+    h("button", { class: "quiet", "aria-label": "Delete question", onclick: () => call("DELETE", `/questions/${q.id}`).then(refresh) }, "Delete"),
+    h("button", { class: "quiet", title: "Hide the author: their questions and votes disappear for everyone", onclick: () => hideParticipant(q.pid, q.name || NBPulse.nickname(q.pid), true) }, "Hide author"))))),
+    hiddenCount ? h("div", { class: "muted" }, `${hiddenCount} ${hiddenCount === 1 ? "question" : "questions"} of hidden participants not shown.`) : null);
+}
+
+function hideParticipant(pid, name, hidden) {
+  return call("PUT", `/hidden/${pid}`, { hidden, name }).then(refresh).catch((e) => alertLine(e.message));
+}
+
+function renderSettings() {
+  const { questions, paused } = state.settings || {};
+  const set = (data) => call("PUT", "/settings", data).then(refresh).catch((e) => alertLine(e.message));
+  const mode = (value, label) => h("button", { class: "seg" + (questions === value ? " on" : ""), "aria-pressed": String(questions === value), onclick: () => set({ questions: value }) }, label);
+  const hidden = Object.entries(state.hidden || {});
+  fill(slots.settings,
+    state.storage === "memory" && location.hostname !== "localhost" ? h("div", { class: "warn-line" }, "No database is connected: the data is kept per server instance and gets lost. Add Upstash Redis to the project.") : null,
+    state.known === false ? h("div", { class: "warn-line" }, `${sid} is not in SESSIONS: participants cannot join this session.`) : null,
+    h("div", {}, h("h3", {}, "Questions"),
+      h("div", { class: "segs", role: "group", "aria-label": "Questions" }, mode("open", "Open"), mode("moderated", "Approve first"), mode("closed", "Closed"))),
+    h("div", {}, h("h3", {}, "Live widgets"),
+      h("div", { class: "row" },
+        h("button", { class: paused ? "primary" : "", onclick: () => set({ paused: !paused }) }, paused ? "Resume live widgets" : "Pause live widgets"),
+        h("span", { class: "muted" }, paused ? "Polls, questions and the timer are hidden. Progress is still recorded." : ""))),
+    h("div", {}, h("h3", {}, `Hidden participants (${hidden.length})`),
+      hidden.length
+        ? h("div", { class: "hidden-list" }, hidden.map(([pid, v]) => h("div", {}, h("span", {}, v.name || NBPulse.nickname(pid)),
+            h("button", { class: "quiet", onclick: () => hideParticipant(pid, v.name, false) }, "Show again"))))
+        : h("div", { class: "muted" }, "Hide a participant with the button at the end of their row.")));
+}
+
+function resetForm() {
+  const scope = h("select", { "aria-label": "What to reset" },
+    h("option", { value: "poll" }, "Poll, votes and timer"),
+    h("option", { value: "questions" }, "Questions"),
+    h("option", { value: "progress" }, "Progress and answers"),
+    h("option", { value: "all" }, "Everything"));
+  const confirm = h("input", { placeholder: `Type ${sid} to confirm`, "aria-label": "Session name to confirm" });
+  return h("form", { class: "settings", style: "margin-top:14px", onsubmit: (e) => {
+    e.preventDefault();
+    call("POST", "/reset", { scope: scope.value, confirm: confirm.value })
+      .then(() => { confirm.value = ""; if (scope.value === "progress" || scope.value === "all") { samples = []; localStorage.removeItem(historyKey); } return refresh(); })
+      .catch((err) => alertLine(err.message));
+  } },
+    h("div", {}, h("h3", {}, "Reset"), h("div", { class: "row" }, scope), h("div", { class: "row", style: "margin-top:6px" }, confirm, h("button", {}, "Reset"))),
+    h("div", { class: "row" }, h("button", { type: "button", class: "quiet", onclick: () => { localStorage.removeItem(`nbp:key:${sid}`); location.reload(); } }, "Sign out on this device")));
+}
+
+async function refresh() {
+  try {
+    state = await call("GET", "");
+    serverOffset = state.serverTime - Date.now();
+    if (state.title && slots.title.textContent !== state.title) { slots.title.textContent = state.title; document.title = `${state.title}: presenter`; }
+    failure = null;
+  } catch (e) {
+    if (!key) return;
+    failure = "The server is not reachable. Retrying.";
+  }
+  if (!state) return;
+  renderPulse(); if (document.activeElement !== blockLabel) renderTimer(); renderPoll(); renderQuestions(); renderSettings(); slots.presetsFill?.();
+  await renderClass();
+}
+
+let loop;
+function start() {
+  shell();
+  clearInterval(loop);
+  refresh();
+  loop = setInterval(refresh, 2500);
+  setInterval(() => { if (state?.block) renderTimer(); }, 1000);
+}
+key ? start() : renderLogin();
+</script>
+</body>
+</html>

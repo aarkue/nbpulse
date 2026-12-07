@@ -1,0 +1,10 @@
+{
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "/api" },
+    { "source": "/s/:sid", "destination": "/session.html" },
+    { "source": "/present/:sid", "destination": "/present.html" }
+  ],
+  "headers": [
+    { "source": "/(nbpulse.py|widget.js)", "headers": [{ "key": "Access-Control-Allow-Origin", "value": "*" }, { "key": "Cache-Control", "value": "public, max-age=60" }] }
+  ]
+}

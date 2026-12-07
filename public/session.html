@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Polls and questions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; background: #f6f8fa; color: #1c2533; font: 15px/1.5 "Atkinson Hyperlegible Next", system-ui, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 28px 18px 60px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 18px; }
+  h1 { font-size: 1.35rem; margin: 0; }
+  .session { color: #5f6b7a; }
+  .name { display: flex; gap: 8px; align-items: center; margin: 0 0 18px; padding: 10px 12px; background: #fff; border: 1px solid #d9e0e8; border-radius: 8px; flex-wrap: wrap; }
+  .name input { font: inherit; border: 1px solid #d9e0e8; border-radius: 6px; padding: 4px 8px; }
+  .name small { color: #5f6b7a; flex-basis: 100%; }
+  #panel { max-width: none; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="title">Live session</h1>
+    <span class="session" id="session"></span>
+  </header>
+  <form class="name" id="name-form">
+    <label for="name">Your name</label>
+    <input id="name" maxlength="40" autocomplete="nickname">
+    <small>Optional. Questions show it, everything else stays anonymous.</small>
+  </form>
+  <div id="panel"></div>
+</main>
+<script src="/widget.js"></script>
+<script>
+  const sid = location.pathname.split("/").filter(Boolean).pop();
+  document.getElementById("session").textContent = `Session ${sid}`;
+  fetch(`/api/active?sid=${sid}`).then((r) => r.json()).then((d) => { if (d.title) { document.getElementById("title").textContent = d.title; document.title = `${d.title}: polls and questions`; } }).catch(() => {});
+  let pid = localStorage.getItem("nbp:pid");
+  if (!/^[a-f0-9]{16}$/.test(pid || "")) {
+    pid = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
+    localStorage.setItem("nbp:pid", pid);
+  }
+  const nameInput = document.getElementById("name");
+  nameInput.value = localStorage.getItem("nbp:name") || "";
+  nameInput.placeholder = NBPulse.nickname(pid);
+  const config = () => ({ server: location.origin, sid, pid, name: nameInput.value.trim() || NBPulse.nickname(pid), named: !!nameInput.value.trim(), kind: "panel" });
+  let panel = document.getElementById("panel");
+  const mount = () => {
+    const fresh = document.createElement("div");
+    fresh.id = "panel";
+    panel.replaceWith(fresh);
+    panel = fresh;
+    NBPulse.mount(panel, config());
+  };
+  nameInput.addEventListener("change", () => { localStorage.setItem("nbp:name", nameInput.value.trim()); mount(); });
+  document.getElementById("name-form").addEventListener("submit", (e) => { e.preventDefault(); nameInput.blur(); });
+  mount();
+</script>
+</body>
+</html>
