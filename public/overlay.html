@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Overlay</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!-- For an OBS Browser Source of 1920x1080 with a transparent background. The box is placed in the top right corner,
+     where the slides of the course leave space. Icons: Tabler Icons (MIT). -->
+<style>
+  :root {
+    --blue: rgb(0,84,159); --blue50: rgb(142,186,229); --blue25: rgb(199,221,242); --blue10: rgb(232,241,250);
+    --ink: #1d2733; --muted: #5b6878; --panel: #eef3f9; --hairline: #d5e0ec; --rust: #b7410e; --rust25: #efcdbd; --rust10: #f8e8e0;
+  }
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  body { font-family: Inter, "Inter Variable", system-ui, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
+  .i { width: 1em; height: 1em; fill: currentColor; flex: none; }
+
+  .box { position: absolute; top: 24px; right: 28px; width: 460px; box-sizing: border-box; background: #fff;
+    border: 1px solid var(--hairline); border-radius: 14px; box-shadow: 0 8px 24px -6px rgba(29,39,51,.18), 0 1px 2px rgba(29,39,51,.06);
+    transition: opacity .25s; }
+  .box:empty { opacity: 0; }
+  .row { display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: 14px; align-items: center; padding: 12px 18px 12px 14px; }
+  .row + .row { border-top: 1px solid var(--hairline); }
+
+  .badge { position: relative; width: 44px; height: 44px; display: grid; place-items: center; color: var(--blue); font-size: 21px; }
+  .badge::before { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: var(--blue10); }
+  .badge .i { position: relative; }
+  .badge svg.ring { position: absolute; inset: 0; width: 44px; height: 44px; transform: rotate(-90deg); }
+  .ring .track { stroke: var(--blue25); }
+  .ring .done { stroke: var(--blue); transition: stroke-dasharray 1s linear; }
+  .over .badge { color: var(--rust); }
+  .over .badge::before { background: var(--rust10); }
+  .over .ring .track { stroke: var(--rust25); }
+  .over .ring .done { stroke: var(--rust); }
+
+  .primary { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+  .big { font-size: 25px; font-weight: 700; color: var(--blue); letter-spacing: -.015em; font-variant-numeric: tabular-nums; line-height: 1.1; white-space: nowrap; }
+  .unit { font-size: 17px; color: var(--muted); }
+  .over .big { color: var(--rust); }
+  .title { font-size: 19px; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .q { font-size: 17.5px; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .secondary { display: flex; align-items: center; gap: 8px; margin-top: 3px; font-size: 14.5px; color: var(--muted); white-space: nowrap; min-width: 0; }
+  .secondary > * { overflow: hidden; text-overflow: ellipsis; }
+  .secondary b { color: var(--ink); font-weight: 600; }
+  .secondary .dot { width: 3px; height: 3px; border-radius: 50%; background: currentColor; flex: none; opacity: .7; }
+  .secondary .link { display: inline-flex; align-items: center; gap: 5px; color: var(--blue); font-weight: 600; }
+  .secondary .link .i { font-size: 15px; }
+  .secondary .end { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; flex: none; font-variant-numeric: tabular-nums; }
+  .secondary .end .i { font-size: 15px; }
+
+  .bars { grid-column: 2; display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; column-gap: 12px; row-gap: 7px; align-items: center; margin-top: 12px; }
+  .bars.nonum { grid-template-columns: max-content minmax(0, 1fr); }
+  .bars .l { font-size: 15px; white-space: nowrap; max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+  .bars .b { height: 14px; border-radius: 7px; background: var(--panel); overflow: hidden; }
+  .bars .b > div { height: 100%; border-radius: 7px; background: var(--blue50); transition: width .4s; }
+  .bars .top > div { background: var(--blue); }
+  .bars .l.top, .bars .n.top { font-weight: 700; }
+  .bars .n { font-size: 15px; font-variant-numeric: tabular-nums; text-align: right; }
+</style>
+</head>
+<body>
+<div class="box" id="box"></div>
+<script>
+const ICONS = {"hourglass":"M7.03 2.02Q7.03 2.02 7.08 2.02Q9.7 1.99 12.34 1.99H16.82Q17.62 2.02 17.71 2.04Q18.67 2.33 19.06 3.14Q19.2 3.43 19.22 3.66Q19.25 3.89 19.25 4.9Q19.27 5.93 19.2 6.55Q19.1 7.58 18.79 8.47Q18.38 9.58 17.62 10.49Q16.97 11.28 16.1 11.83L15.86 12L16.1 12.17Q16.99 12.74 17.71 13.66Q18.84 15.05 19.15 16.87Q19.25 17.54 19.25 19.1Q19.25 19.87 19.22 20.16Q19.22 20.35 19.18 20.5Q19.01 21.07 18.64 21.44Q18.26 21.82 17.71 21.96Q17.64 21.98 17.35 21.98H7.87Q7.08 21.98 6.82 21.94Q6.65 21.94 6.48 21.86L6.41 21.82Q5.74 21.5 5.42 20.83L5.4 20.78Q5.28 20.52 5.26 20.28Q5.23 20.04 5.23 19.1Q5.23 17.88 5.28 17.28Q5.38 16.3 5.69 15.48Q6.05 14.52 6.77 13.63Q7.08 13.25 7.54 12.83Q7.99 12.41 8.38 12.17L8.62 12L8.33 11.81Q7.15 11.04 6.36 9.79Q5.57 8.54 5.33 7.13Q5.26 6.77 5.26 6.29Q5.23 5.98 5.23 4.88Q5.23 3.79 5.28 3.55Q5.42 3.05 5.69 2.74Q6.14 2.18 7.03 2.02ZM7.25 4.01V6H17.23V4.01ZM7.68 8.06Q7.7 8.18 7.92 8.54Q8.26 9.07 8.71 9.53Q9.34 10.15 10.13 10.51Q11.09 10.97 12.24 10.97Q12.84 10.97 13.15 10.92Q14.09 10.73 14.86 10.25Q15.48 9.86 15.98 9.31Q16.34 8.88 16.61 8.45Q16.8 8.09 16.8 8.02Q16.8 7.99 12.24 7.99H7.68ZM11.66 13.03Q10.94 13.1 10.22 13.44Q9.19 13.87 8.47 14.66Q7.58 15.7 7.3 17.18Q7.25 17.52 7.25 18.7V19.99H17.23V18.84Q17.23 17.86 17.18 17.38Q17.09 16.58 16.8 15.94Q16.46 15.17 15.79 14.48Q15.12 13.8 14.26 13.42Q13.06 12.91 11.66 13.03Z","clock":"M22.22 12Q22.22 14.74 20.88 17.06Q19.56 19.32 17.3 20.64Q14.98 21.98 12.24 21.98Q9.62 21.98 7.44 20.81Q5.4 19.7 4.06 17.74Q2.76 15.86 2.39 13.56Q2.02 11.26 2.66 9.05Q3.38 6.7 5.17 4.91Q6.96 3.12 9.31 2.42Q11.5 1.75 13.8 2.14Q16.1 2.52 18 3.82Q19.94 5.16 21.05 7.2Q22.22 9.38 22.22 12ZM20.18 13.01Q20.45 10.66 19.49 8.62Q18.58 6.67 16.81 5.45Q15.05 4.22 12.94 4.03Q10.68 3.84 8.63 4.87Q6.58 5.9 5.4 7.87Q4.3 9.72 4.26 11.94Q4.22 14.16 5.33 16.03Q6.48 18.05 8.69 19.15Q10.61 20.09 12.62 19.99Q14.52 19.92 16.16 18.97Q17.81 18.02 18.88 16.45Q19.94 14.88 20.18 13.01ZM12 6.02Q11.74 6.1 11.52 6.32Q11.3 6.55 11.26 6.82Q11.23 6.96 11.23 9.52Q11.23 12.07 11.26 12.19V12.22Q11.3 12.36 11.39 12.49Q11.47 12.62 11.83 13.01L14.23 15.41Q14.62 15.77 14.75 15.85Q14.88 15.94 15.05 15.98H15.07Q15.58 16.06 15.94 15.71Q16.3 15.36 16.22 14.83V14.81Q16.18 14.64 16.1 14.52Q16.03 14.4 15.7 14.06L13.25 11.57V9.26Q13.25 6.89 13.22 6.82Q13.18 6.5 12.89 6.25Q12.6 6 12.29 6Q12.05 6 12 6.02Z","chart":"M9.89 3.02Q9.91 3.02 10.03 3.02Q11.28 3 12.31 3Q13.99 3 14.42 3.02Q14.76 3.05 15 3.14L15.07 3.19Q15.55 3.41 15.85 3.82Q16.15 4.22 16.22 4.73Q16.25 4.85 16.25 5.98V7.01H18.36Q20.33 7.01 20.66 7.06Q21.86 7.3 22.22 8.69L22.25 13.87Q22.25 19.1 22.22 19.25Q22.15 19.85 21.74 20.32Q21.34 20.78 20.74 20.95Q20.66 20.98 20.23 20.98H5.28Q4.2 20.98 3.91 20.95Q3.67 20.93 3.58 20.88L3.5 20.86Q2.42 20.38 2.26 19.25Q2.23 19.1 2.23 15.86Q2.23 13.73 2.26 13.08Q2.26 12.65 2.3 12.5Q2.54 11.59 3.41 11.18L3.46 11.16Q3.65 11.06 3.79 11.04Q3.98 11.02 4.46 10.99H8.23V5.62Q8.23 4.92 8.26 4.68Q8.28 4.51 8.35 4.34Q8.54 3.84 8.95 3.48Q9.36 3.12 9.89 3.02ZM10.25 4.99V18.98H14.23V4.99ZM16.25 9V18.98L18.82 19.01H20.23V9ZM4.25 15.98V18.98H8.23V13.01H4.25Z","users":"M5.71 10.54Q4.49 9.31 4.27 7.66Q4.08 6.14 4.8 4.74Q5.52 3.34 6.84 2.59Q8.28 1.8 9.98 2.06Q11.16 2.26 12 2.83Q13.37 3.74 13.92 5.21Q14.42 6.58 14.11 8.05Q13.8 9.53 12.74 10.56Q11.64 11.69 10.01 11.95Q9.36 12.07 8.52 11.95Q6.86 11.69 5.71 10.54ZM16.08 4.13Q15.5 3.96 15.32 3.48Q15.14 3 15.41 2.57Q15.67 2.14 16.27 2.14Q16.78 2.14 17.47 2.5Q18.26 2.9 18.89 3.58Q19.63 4.37 19.97 5.33Q20.38 6.46 20.21 7.73Q19.99 9.07 19.18 10.1Q18.5 10.94 17.54 11.45Q16.73 11.88 16.18 11.88Q15.67 11.86 15.41 11.42Q15.14 10.99 15.29 10.56Q15.46 10.06 16.08 9.89Q17.11 9.55 17.69 8.71Q18.24 7.97 18.24 7.02Q18.24 6.07 17.71 5.3Q17.14 4.49 16.08 4.13ZM12.14 7.73Q12.43 6.62 11.93 5.66Q11.45 4.78 10.51 4.32Q9.58 3.86 8.59 4.06Q7.51 4.3 6.82 5.26Q6.24 6.02 6.24 6.96Q6.24 7.82 6.72 8.58Q7.2 9.34 7.97 9.7Q8.83 10.1 9.77 9.94Q10.66 9.77 11.29 9.17Q11.93 8.57 12.14 7.73ZM6.89 14.02Q6.89 14.02 6.98 14.02Q8.28 13.99 9.36 13.99H11.4Q11.81 14.02 11.98 14.04Q13.22 14.26 14.16 14.93Q15.55 15.91 16.06 17.71L16.08 17.81Q16.18 18.22 16.2 18.48Q16.25 18.86 16.25 19.78Q16.25 21.07 16.22 21.17Q16.15 21.62 15.74 21.85Q15.34 22.08 14.9 21.95Q14.47 21.82 14.28 21.29Q14.23 21.19 14.23 19.87Q14.21 18.79 14.2 18.56Q14.18 18.34 14.06 18.02Q13.85 17.35 13.33 16.84Q12.82 16.32 12.14 16.13Q11.88 16.03 11.6 16.02Q11.33 16.01 10.15 16.01H9.24Q7.13 16.01 6.74 16.06Q5.81 16.22 5.14 16.87Q4.58 17.42 4.39 18.1Q4.3 18.41 4.27 18.67Q4.25 18.98 4.25 19.9Q4.25 21.1 4.22 21.19Q4.1 21.7 3.66 21.89Q3.22 22.08 2.78 21.89Q2.35 21.7 2.26 21.17Q2.23 21.07 2.23 19.78Q2.23 18.48 2.42 17.74Q2.74 16.42 3.7 15.46Q4.34 14.81 5.11 14.47Q5.88 14.14 6.89 14.02ZM18.07 14.16Q17.78 14.21 17.54 14.46Q17.3 14.71 17.26 15.07Q17.21 15.43 17.45 15.77Q17.57 15.91 18.12 16.15Q18.86 16.49 19.22 16.8Q19.87 17.35 20.14 18.29L20.21 18.58L20.23 19.87Q20.23 21.19 20.28 21.29Q20.47 21.79 20.89 21.94Q21.31 22.08 21.72 21.86Q22.13 21.65 22.22 21.19Q22.25 21.07 22.25 19.98Q22.25 18.89 22.22 18.6Q22.13 17.42 21.55 16.46Q21.05 15.67 20.28 15.07Q19.66 14.57 18.96 14.33Q18.36 14.09 18.07 14.16Z","link":"M18.19 13.99Q17.74 13.99 17.46 13.63Q17.18 13.27 17.23 12.91Q17.26 12.67 17.42 12.43Q17.54 12.26 17.86 11.98Q18.48 11.38 18.74 10.92Q19.2 10.13 19.2 9Q19.2 7.78 18.6 6.82Q18.02 5.93 17.06 5.45Q16.1 4.97 15.02 5.02Q13.94 5.06 13.03 5.66Q12.65 5.9 12.19 6.43Q11.95 6.72 11.83 6.82Q11.59 6.98 11.33 7.01Q10.97 7.06 10.61 6.78Q10.25 6.5 10.25 6.05Q10.25 5.59 10.76 4.98Q11.28 4.37 12.12 3.89Q13.03 3.34 14.04 3.12Q15.12 2.86 16.37 3.11Q17.62 3.36 18.67 4.08Q19.85 4.87 20.5 6.05Q21.22 7.37 21.22 9Q21.22 10.06 20.88 11.04Q20.38 12.48 19.22 13.49Q18.82 13.85 18.65 13.93Q18.48 14.02 18.19 13.99ZM15.02 8.02Q15.36 7.94 15.66 8.09Q15.96 8.23 16.12 8.53Q16.27 8.83 16.22 9.17V9.22Q16.18 9.36 16.08 9.5Q15.96 9.7 15.43 10.22L13.66 12L10.3 15.34Q9.86 15.77 9.72 15.86Q9.6 15.96 9.46 15.98H9.41Q9.1 16.03 8.81 15.88Q8.52 15.72 8.36 15.43Q8.21 15.14 8.26 14.83V14.78Q8.3 14.62 8.42 14.45Q8.59 14.23 9.26 13.54L13.78 9.02Q14.45 8.35 14.69 8.18Q14.83 8.06 15 8.02ZM5.9 10.06Q5.4 10.27 4.78 11.02Q4.01 11.9 3.6 12.98Q3.1 14.35 3.29 15.74Q3.55 17.57 4.68 18.89Q5.74 20.11 7.28 20.65Q8.83 21.19 10.44 20.88Q12.1 20.57 13.37 19.42Q13.54 19.27 13.79 18.94Q14.04 18.6 14.14 18.43Q14.18 18.34 14.21 18.26V17.86Q14.21 17.69 14.16 17.59Q14.04 17.38 13.8 17.18Q13.46 16.94 13.13 16.99Q12.7 17.06 12.31 17.59Q11.86 18.17 11.23 18.5Q10.39 18.96 9.29 18.96Q7.9 18.96 6.86 18.19Q5.9 17.5 5.5 16.36Q5.09 15.22 5.38 14.04Q5.69 12.79 6.7 11.93Q7.27 11.45 7.27 10.97Q7.25 10.61 6.96 10.32Q6.79 10.15 6.65 10.08Q6.5 10.01 6.28 10.01Q6.05 10.01 5.9 10.06Z","presentation":"M2.98 3.02Q3.05 3 12.29 3L21.5 3.02Q22.13 3.29 22.22 3.77Q22.32 4.18 22.04 4.57Q21.77 4.97 21.43 4.99L21.29 5.02Q21.26 5.02 21.24 5.69V11.52Q21.24 13.75 21.23 14.16Q21.22 14.57 21.14 14.83L21.12 14.88Q20.98 15.38 20.59 15.86Q19.92 16.73 18.82 16.94Q18.62 16.99 18.24 16.99Q17.69 17.02 15.91 17.02H13.25V18.98H14.23Q14.95 18.98 15.17 18.98Q15.48 19.01 15.62 19.07Q15.77 19.13 15.92 19.28Q16.08 19.44 16.18 19.7Q16.3 20.06 16.18 20.38Q16.03 20.76 15.5 20.98H8.98Q8.35 20.66 8.26 20.21Q8.16 19.8 8.44 19.44Q8.71 19.08 9.1 19.01Q9.19 18.98 10.25 18.98H11.23V17.02H8.76Q6.89 17.02 6.34 16.99Q5.59 16.97 5.26 16.85Q5.02 16.78 4.58 16.49Q4.18 16.22 3.84 15.78Q3.5 15.34 3.36 14.88L3.34 14.83Q3.26 14.57 3.25 14.16Q3.24 13.75 3.24 11.52V5.69Q3.22 5.02 3.19 5.02L3.05 4.99Q2.88 4.97 2.69 4.82Q2.38 4.61 2.26 4.15Q2.21 3.79 2.41 3.47Q2.62 3.14 2.98 3.02ZM5.26 9.65 5.28 14.26Q5.47 14.83 6.05 14.98Q6.17 15 12.23 15Q18.29 15 18.43 14.98Q19.01 14.83 19.2 14.26L19.22 9.65V5.02H5.26ZM16.08 7.01Q15.86 7.01 15.55 7.27Q15.31 7.49 14.42 8.38L13.22 9.58L12.53 8.88Q12.05 8.4 11.86 8.26Q11.57 8.02 11.33 7.98Q11.09 7.94 10.78 8.11Q10.68 8.14 10.32 8.5L7.8 11.04Q7.44 11.4 7.36 11.53Q7.27 11.66 7.25 11.81V11.86Q7.18 12.19 7.34 12.47Q7.51 12.74 7.81 12.89Q8.11 13.03 8.4 12.98Q8.57 12.96 8.69 12.89Q8.81 12.82 9.1 12.55L11.26 10.42L11.95 11.11Q12.65 11.81 12.74 11.86Q12.94 11.98 13.2 11.99Q13.46 12 13.68 11.9Q13.9 11.81 15.47 10.24Q17.04 8.66 17.14 8.45Q17.38 7.97 17.12 7.51Q16.87 7.06 16.32 7.01Z"};
+const sid = location.pathname.split("/").filter(Boolean).pop();
+const box = document.getElementById("box");
+let data = null, offset = 0;
+
+function h(tag, props, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) if (v != null && v !== false) el.setAttribute(k, v);
+  for (const c of children.flat(Infinity)) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
+  return el;
+}
+function svg(markup) {
+  const t = document.createElement("template");
+  t.innerHTML = markup.trim();
+  return t.content.firstChild;
+}
+const icon = (name) => svg(`<svg class="i" viewBox="0 0 24.24 24" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`);
+function ring(frac) {
+  const c = 2 * Math.PI * 20.5;
+  return svg(`<svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle class="track" cx="22" cy="22" r="20.5" fill="none" stroke-width="3"/>` +
+    `<circle class="done" cx="22" cy="22" r="20.5" fill="none" stroke-width="3" stroke-linecap="round" stroke-dasharray="${(c * Math.max(0, Math.min(1, frac))).toFixed(1)} ${c.toFixed(1)}"/></svg>`);
+}
+const clock = (t) => new Date(t - offset).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+function timerRow(block, item) {
+  const left = block.until - (Date.now() + offset);
+  const over = left <= 0;
+  const total = block.from ? block.until - block.from : 0;
+  const minutes = Math.ceil(left / 60000);
+  return h("div", { class: "row" + (over ? " over" : "") },
+    h("div", { class: "badge" }, ring(over ? 1 : total > 0 ? left / total : 1), icon(over ? "clock" : "hourglass")),
+    h("div", {},
+      h("div", { class: "primary" }, over ? h("span", { class: "big" }, "Time is up") : [h("span", { class: "big" }, `${minutes} min`), h("span", { class: "unit" }, "left")]),
+      h("div", { class: "secondary" }, h("b", {}, item || block.label), over ? null : [h("span", { class: "dot" }), h("span", {}, `until ${clock(block.until)}`)])));
+}
+function itemRow(item) {
+  return h("div", { class: "row" }, h("div", { class: "badge" }, icon("presentation")), h("div", { class: "title" }, item));
+}
+function pollRow(poll, d) {
+  const voters = poll.total == null ? null : h("span", { class: "end" }, icon("users"), poll.total);
+  const results = !!poll.counts;
+  let second;
+  if (results) second = [h("span", {}, "Results"), voters];
+  else if (d.link) second = [h("span", { class: "link" }, icon("link"), h("span", {}, d.link)), voters];
+  else second = [h("span", {}, d.hint), voters];
+  let bars = null;
+  if (results) {
+    const sum = poll.counts.reduce((a, b) => a + b, 0);
+    const max = Math.max(1, ...poll.counts);
+    bars = h("div", { class: "bars" + (d.numbers === "none" ? " nonum" : "") }, poll.options.map((o, i) => {
+      const n = poll.counts[i];
+      const top = n === max && n > 0 ? " top" : "";
+      const num = d.numbers === "percent" ? `${sum ? Math.round((100 * n) / sum) : 0}%` : n;
+      return [h("div", { class: "l" + top }, o), h("div", { class: "b" + top }, h("div", { style: `width:${(100 * n) / max}%` })),
+        d.numbers === "none" ? null : h("div", { class: "n" + top }, num)];
+    }));
+  }
+  return h("div", { class: "row" }, h("div", { class: "badge" }, icon("chart")),
+    h("div", {}, h("div", { class: "q" }, poll.text), h("div", { class: "secondary" }, second)), bars);
+}
+
+function render() {
+  const d = data;
+  const rows = [];
+  if (d?.shown) {
+    if (d.block) rows.push(timerRow(d.block, d.item));
+    else if (d.item) rows.push(itemRow(d.item));
+    if (d.poll) rows.push(pollRow(d.poll, d));
+  }
+  box.replaceChildren(...rows);
+}
+
+async function refresh() {
+  try {
+    const r = await fetch(`/api/overlay?sid=${encodeURIComponent(sid)}`, { cache: "no-store" });
+    if (r.ok) { data = await r.json(); offset = data.serverTime - Date.now(); }
+  } catch {}
+  render();
+}
+refresh();
+// In OBS, the page always refreshes. As the preview on a hidden presenter page, it does not.
+const embedded = window !== window.top;
+setInterval(() => { if (!embedded || document.visibilityState === "visible") refresh(); }, 2000);
+</script>
+</body>
+</html>

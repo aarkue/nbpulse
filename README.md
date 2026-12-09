@@ -19,6 +19,8 @@ During the session, the trainer sees the progress of the group, and participants
   `live.exercise(n)` shows the answer check of exercise `n`.
 - **Session page** (`/s/<session>`): polls and questions in a browser tab, also without a notebook.
 - **Widget** (`/widget.js`): the same panel, for embedding in another page.
+- **Overlay** (`/o/<session>`): the timer and the current poll for an OBS Browser Source of 1920x1080, above the shared slides.
+  The presenter page sets what it shows, e.g., the poll question or its results, as votes or as percent.
 
 ## What is sent
 
@@ -51,7 +53,7 @@ except Exception:
     live = type("Off", (), {"__getattr__": lambda self, name: lambda *args, **kwargs: None})()
 ```
 
-The exercises, their accepted answers, and prepared polls are defined in `src/course.js`.
+The exercises, their accepted answers, prepared polls, and the hint of the overlay are defined in `src/course.js`.
 
 ## Running locally
 

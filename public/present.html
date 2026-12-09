@@ -30,6 +30,8 @@
   .timer .left { font-weight: 700; font-size: 1.15rem; min-width: 7ch; text-align: right; }
   .timer .over { color: var(--amber); }
   .timer input { width: 13ch; }
+  .timer input[type=number] { width: 7ch; }
+  .timer form { display: flex; gap: 6px; }
 
   .layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 22px; padding: 20px 22px; align-items: start; }
   @media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } }
@@ -123,6 +125,19 @@
   .q-actions button { padding: 2px 8px; }
   .row { display: inline-flex; gap: 6px; align-items: center; }
   .hide-btn { visibility: hidden; padding: 1px 8px; }
+  h2 .segs { font-size: 14px; font-weight: 400; }
+  .ov-grid { display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 9px 12px; align-items: center; }
+  .ov-grid > label { color: var(--muted); }
+  .ov-grid input[type=text] { width: 100%; }
+  .ov-grid .segs .seg { padding: 3px 10px; }
+  .ov-checks { display: flex; gap: 14px; flex-wrap: wrap; }
+  .ov-checks label { display: inline-flex; align-items: center; gap: 6px; }
+  .ov-checks input { accent-color: var(--blue); margin: 0; }
+  .ov-preview { margin-top: 14px; border: 1px solid var(--line); border-radius: 8px; height: 118px; position: relative; overflow: hidden;
+    background: repeating-conic-gradient(#f2f4f7 0 25%, #fff 0 50%) 0 0 / 14px 14px; }
+  .ov-preview iframe { position: absolute; right: 0; top: 0; width: 1920px; height: 1080px; border: 0; transform: scale(.6); transform-origin: top right; pointer-events: none; }
+  .ov-url { display: flex; gap: 6px; margin-top: 12px; }
+  .ov-url input { flex: 1; min-width: 0; font-size: 12.5px; color: var(--muted); }
   .trace > div:hover .hide-btn, .hide-btn:focus { visibility: visible; }
   .badge { border-radius: 5px; padding: 1px 7px; font-size: 13px; background: var(--amber-soft); color: var(--amber); font-weight: 700; }
   .q.pending { background: var(--amber-soft); border-radius: 6px; padding: 8px; }
@@ -191,8 +206,11 @@ function renderLogin(message) {
 }
 
 // Layout: static shell with slots, so that forms keep their input while the data refreshes.
-const slots = { pulse: h("div", { class: "pulse" }), timer: h("div", { class: "timer" }), class: h("div"), poll: h("div"), questions: h("div"), settings: h("div", { class: "settings" }), title: h("span", {}, "Live session") };
+const slots = { pulse: h("div", { class: "pulse" }), timer: h("div", { class: "timer" }), class: h("div"), poll: h("div"), overlay: h("div"), overlayShown: h("span"), questions: h("div"), settings: h("div", { class: "settings" }), title: h("span", {}, "Live session") };
+const overlayItem = h("input", { type: "text", placeholder: "e.g., Chapter 1, hands-on", "aria-label": "Item shown in the overlay" });
 const blockLabel = h("input", { value: "Exercise time", "aria-label": "Label of the exercise block" });
+const blockMinutes = h("input", { type: "number", min: "1", max: "240", placeholder: "min", "aria-label": "Minutes of the exercise block" });
+const typingTimer = () => [blockLabel, blockMinutes].includes(document.activeElement);
 let hideNames = false;
 function shell() {
   fill(app, 
@@ -205,6 +223,7 @@ function shell() {
         slots.class)),
       h("div", {},
         h("section", { class: "panel" }, h("h2", {}, "Poll"), slots.poll, pollStarter()),
+        h("section", { class: "panel" }, h("h2", {}, "Overlay", slots.overlayShown), slots.overlay, overlayFooter()),
         h("section", { class: "panel" }, h("h2", {}, "Questions"), slots.questions),
         h("section", { class: "panel" }, h("h2", {}, "Session"), slots.settings, resetForm()))));
 }
@@ -441,12 +460,19 @@ function renderTimer() {
   const block = state?.block;
   const left = block ? block.until - now() : 0;
   const set = (minutes) => call("PUT", "/block", { minutes, label: blockLabel.value }).then(refresh);
-  const add = (m) => set((block && left > 0 ? left / 60000 : 0) + m);
+  const add = (m) => set(Math.max(1, (left > 0 ? left / 60000 : 0) + m));
+  const custom = h("form", { onsubmit: (e) => {
+    e.preventDefault();
+    const m = Number(blockMinutes.value);
+    if (m > 0) set(m).then(() => { blockMinutes.value = ""; blockMinutes.blur(); });
+  } }, blockMinutes, h("button", {}, block ? "Set" : "Start"));
   fill(slots.timer,
     block ? h("span", {}, block.label) : null,
     block ? h("span", { class: "left num" + (left <= 0 ? " over" : "") }, left <= 0 ? "Time is up" : `${Math.floor(left / 60000)}:${String(Math.floor((left % 60000) / 1000)).padStart(2, "0")}`) : null,
     block ? null : blockLabel,
-    [10, 15, 20, 25].map((m) => h("button", { onclick: () => add(m) }, block ? `+${m}` : `${m} min`)),
+    block ? [left > 60_000 ? -5 : null, 5, 10].map((m) => m && h("button", { onclick: () => add(m) }, m > 0 ? `+${m}` : `${m}`))
+      : [10, 15, 20, 25].map((m) => h("button", { onclick: () => add(m) }, `${m} min`)),
+    custom,
     block ? h("button", { class: "quiet", onclick: () => set(0) }, "End") : null);
 }
 
@@ -462,6 +488,37 @@ function renderPoll() {
       h("button", { onclick: () => call("PATCH", "/poll", { open: !poll.open }).then(refresh) }, poll.open ? "Close poll" : "Reopen poll"),
       h("button", { onclick: () => call("PATCH", "/poll", { reveal: !poll.reveal }).then(refresh) }, poll.reveal ? "Hide results" : "Show results to everyone"),
       h("button", { class: "quiet", onclick: () => call("DELETE", "/poll").then(refresh) }, "Remove")));
+}
+
+// The overlay for OBS (/o/<session>). A change here applies right away.
+function setOverlay(data) {
+  return call("PUT", "/overlay", data).then(refresh).catch((e) => alertLine(e.message));
+}
+overlayItem.addEventListener("change", () => setOverlay({ item: overlayItem.value }));
+overlayItem.addEventListener("keydown", (e) => { if (e.key === "Enter") overlayItem.blur(); });
+
+function overlayFooter() {
+  const url = `${location.origin}/o/${sid}`;
+  const field = h("input", { type: "text", readonly: true, value: url, "aria-label": "Overlay URL" });
+  return h("div", {},
+    h("div", { class: "ov-preview" }, h("iframe", { src: `/o/${sid}`, title: "Preview of the overlay", tabindex: "-1" })),
+    h("div", { class: "ov-url" }, field, h("button", { onclick: (e) => navigator.clipboard.writeText(url).then(() => { e.target.textContent = "Copied"; setTimeout(() => { e.target.textContent = "Copy"; }, 1500); }) }, "Copy")),
+    h("div", { class: "muted", style: "font-size:12.5px;margin-top:4px" }, "Add this URL as an OBS Browser Source of 1920x1080."));
+}
+
+function renderOverlay() {
+  const o = state.overlay || {};
+  const segs = (key, options) => h("div", { class: "segs", role: "group" }, options.map(([value, label]) =>
+    h("button", { class: "seg" + (o[key] === value ? " on" : ""), "aria-pressed": String(o[key] === value), onclick: () => setOverlay({ [key]: value }) }, label)));
+  const check = (key, label) => h("label", {}, h("input", { type: "checkbox", checked: !!o[key], onchange: (e) => setOverlay({ [key]: e.target.checked }) }), label);
+  overlayItem.value = o.item || "";
+  fill(slots.overlayShown, segs("shown", [[true, "Shown"], [false, "Hidden"]]));
+  fill(slots.overlay, h("div", { class: "ov-grid" },
+    h("label", {}, "Item"), overlayItem,
+    h("label", {}, "Timer"), segs("timer", [[true, "Show"], [false, "Hide"]]),
+    h("label", {}, "Poll"), segs("poll", [["hide", "Hide"], ["question", "Question"], ["results", "Results"]]),
+    h("label", {}, "Results as"), segs("numbers", [["count", "Votes"], ["percent", "Percent"], ["none", "Bars only"]]),
+    h("label", {}, "Show"), h("div", { class: "ov-checks" }, check("link", "Vote link"), check("voters", "Number of voters"))));
 }
 
 function renderQuestions() {
@@ -534,7 +591,7 @@ async function refresh() {
     failure = "The server is not reachable. Retrying.";
   }
   if (!state) return;
-  renderPulse(); if (document.activeElement !== blockLabel) renderTimer(); renderPoll(); renderQuestions(); renderSettings(); slots.presetsFill?.();
+  renderPulse(); if (!typingTimer()) renderTimer(); renderPoll(); if (document.activeElement !== overlayItem) renderOverlay(); renderQuestions(); renderSettings(); slots.presetsFill?.();
   await renderClass();
 }
 
@@ -543,9 +600,11 @@ function start() {
   shell();
   clearInterval(loop);
   refresh();
-  loop = setInterval(refresh, 2500);
-  setInterval(() => { if (state?.block) renderTimer(); }, 1000);
+  // A hidden tab does not refresh, as each refresh costs Redis commands.
+  loop = setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 2500);
+  setInterval(() => { if (state?.block && !typingTimer()) renderTimer(); }, 1000);
 }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && key && state) refresh(); });
 key ? start() : renderLogin();
 </script>
 </body>

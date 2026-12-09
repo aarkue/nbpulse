@@ -114,7 +114,14 @@
   const exerciseCache = {};
   function exercisesOf(cfg) {
     const key = cfg.server + cfg.nb;
-    exerciseCache[key] ||= fetch(`${cfg.server.replace(/\/$/, "")}/api/exercises/${cfg.nb}`).then((r) => r.json());
+    const load = () => fetch(`${cfg.server.replace(/\/$/, "")}/api/exercises/${cfg.nb}`).then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    });
+    // One retry. A failure is not cached: Running the cell again loads the exercises again.
+    exerciseCache[key] ||= load()
+      .catch(() => new Promise((resolve) => setTimeout(resolve, 1500)).then(load))
+      .catch((e) => { delete exerciseCache[key]; throw e; });
     return exerciseCache[key];
   }
 

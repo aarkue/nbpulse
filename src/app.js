@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { bodyLimit } from "hono/body-limit";
 import { createStore } from "./store.js";
-import { title, chapters, exercises, presetPolls, checkAnswer } from "./course.js";
+import { title, chapters, exercises, presetPolls, overlayHint, checkAnswer } from "./course.js";
 
 const SID = /^[a-z0-9-]{1,32}$/;
 const PID = /^[a-f0-9]{8,32}$/;
@@ -14,6 +14,10 @@ const newId = () => Math.random().toString(16).slice(2, 10);
 const digest = (s) => createHash("sha256").update(String(s)).digest();
 const DEFAULT_SETTINGS = { questions: "open", paused: false };
 const QUESTION_MODES = ["open", "moderated", "closed"];
+// What the OBS overlay (/o/<session>) shows. The presenter sets it on the presenter page.
+const DEFAULT_OVERLAY = { shown: true, item: "", timer: true, poll: "question", numbers: "count", link: false, voters: true };
+const OVERLAY_POLL = ["hide", "question", "results"];
+const OVERLAY_NUMBERS = ["count", "percent", "none"];
 const MAX_QUESTIONS = 300;
 
 // Per participant and action, per server instance. Enough to stop a script or a stuck key,
@@ -25,7 +29,7 @@ export function createApp({
   presenterKey = process.env.PRESENTER_KEY || "",
   production = !!process.env.VERCEL || process.env.NODE_ENV === "production",
   sessions = (process.env.SESSIONS || "").split(",").map((s) => s.trim()).filter(Boolean),
-  cacheMs = 1500,
+  cacheMs = 3000,
 } = {}) {
   const app = new Hono().basePath("/api");
   app.use("*", cors({ origin: "*", allowHeaders: ["Content-Type"], allowMethods: ["GET", "POST"] }));
@@ -49,16 +53,23 @@ export function createApp({
   }
 
   const cache = new Map();
-  async function publicState(sid) {
+  // Requests that arrive during a running read share it. A burst of requests then costs one read of 8 commands.
+  function publicState(sid) {
     const hit = cache.get(sid);
     if (hit && now() - hit.at < cacheMs) return hit.state;
-    const [poll, block, questions, qvotes, votes, settings, hidden] = await Promise.all([
+    const state = readState(sid);
+    cache.set(sid, { at: now(), state });
+    state.catch(() => { if (cache.get(sid)?.state === state) cache.delete(sid); });
+    return state;
+  }
+  async function readState(sid) {
+    const [poll, block, questions, qvotes, votes, settings, hidden, overlay] = await Promise.all([
       store.get(`poll:${sid}`), store.get(`block:${sid}`), store.hgetall(`q:${sid}`),
       store.hgetall(`qv:${sid}`), store.hgetall(`pv:${sid}`), store.get(`cfg:${sid}`), store.hgetall(`hide:${sid}`),
+      store.get(`ov:${sid}`),
     ]);
-    const state = { poll, block, questions, qvotes, votes, settings: { ...DEFAULT_SETTINGS, ...settings }, hidden };
-    cache.set(sid, { at: now(), state });
-    return state;
+    return { poll, block, questions, qvotes, votes, settings: { ...DEFAULT_SETTINGS, ...settings }, hidden,
+      overlay: { ...DEFAULT_OVERLAY, ...overlay } };
   }
   const invalidate = (sid) => cache.delete(sid);
 
@@ -99,7 +110,10 @@ export function createApp({
   }
 
   async function body(c) {
-    try { return await c.req.json(); } catch { return {}; }
+    try {
+      const data = await c.req.json();
+      return data && typeof data === "object" && !Array.isArray(data) ? data : {};
+    } catch { return {}; }
   }
   const knownSession = (sid) => SID.test(sid || "") && (!sessions.length || sessions.includes(sid));
   function participant(c, data) {
@@ -121,6 +135,25 @@ export function createApp({
     if (paused) return c.json({ paused: true, questionMode: questions, poll: null, questions: [], block: null, serverTime: now() });
     return c.json({ paused: false, title, questionMode: questions, poll: pollView(state, who.pid, false),
       questions: questions === "closed" ? [] : questionsView(state, who.pid), block: state.block, serverTime: now() });
+  });
+
+  // Everyone in the call sees the overlay. It only gets what the presenter chose to show.
+  app.get("/overlay", async (c) => {
+    const sid = c.req.query("sid");
+    if (!knownSession(sid)) return bad(c);
+    c.header("Cache-Control", "no-store");
+    const state = await publicState(sid);
+    const o = state.overlay;
+    if (!o.shown) return c.json({ shown: false, serverTime: now() });
+    const view = pollView(state, null, true);
+    let poll = null;
+    if (view && o.poll === "results") {
+      poll = { text: view.text, options: view.options, counts: view.counts, total: o.voters ? view.total : null };
+    } else if (view && o.poll === "question" && view.open && !state.settings.paused) {
+      poll = { text: view.text, total: o.voters ? view.total : null };
+    }
+    return c.json({ shown: true, item: o.item || null, block: o.timer ? state.block : null, poll, numbers: o.numbers,
+      link: o.link ? `${new URL(c.req.url).host}/s/${sid}` : null, hint: overlayHint, serverTime: now() });
   });
 
   // Outside the configured sessions, notebooks stay silent and load nothing else.
@@ -253,7 +286,7 @@ export function createApp({
       [nb, Object.keys(list).filter((n) => list[n].bonus).map(Number)]));
     return c.json({
       poll: pollView(state, null, true), questions: questionsView(state, null, true), block: state.block,
-      title, settings: state.settings, hidden: state.hidden, known: !sessions.length || sessions.includes(sid), storage: store.kind,
+      title, settings: state.settings, overlay: state.overlay, hidden: state.hidden, known: !sessions.length || sessions.includes(sid), storage: store.kind,
       progress: Object.values(progress), solved, stuck, presence, first, exercises: titles, bonus, chapters, presets: presetPolls, serverTime: now(),
     });
   });
@@ -267,6 +300,19 @@ export function createApp({
     await store.set(`cfg:${sid}`, current);
     invalidate(sid);
     return c.json({ ok: true, settings: current });
+  });
+
+  app.put("/present/:sid/overlay", presenter, async (c) => {
+    const sid = c.req.param("sid");
+    const data = await body(c);
+    const current = { ...DEFAULT_OVERLAY, ...(await store.get(`ov:${sid}`)) };
+    for (const flag of ["shown", "timer", "link", "voters"]) if (typeof data[flag] === "boolean") current[flag] = data[flag];
+    if (typeof data.item === "string") current.item = clip(data.item, 80);
+    if (OVERLAY_POLL.includes(data.poll)) current.poll = data.poll;
+    if (OVERLAY_NUMBERS.includes(data.numbers)) current.numbers = data.numbers;
+    await store.set(`ov:${sid}`, current);
+    invalidate(sid);
+    return c.json({ ok: true, overlay: current });
   });
 
   app.put("/present/:sid/hidden/:pid", presenter, async (c) => {
@@ -289,7 +335,7 @@ export function createApp({
     const sid = c.req.param("sid");
     const data = await body(c);
     if (data.confirm !== sid) return bad(c, "Type the session name to confirm.");
-    const scope = data.scope === "all" ? [...RESET.progress, ...RESET.questions, ...RESET.poll, "hide", "cfg"] : RESET[data.scope];
+    const scope = data.scope === "all" ? [...RESET.progress, ...RESET.questions, ...RESET.poll, "hide", "cfg", "ov"] : RESET[data.scope];
     if (!scope) return bad(c, "Unknown scope.");
     await Promise.all(scope.map((prefix) => store.del(`${prefix}:${sid}`)));
     invalidate(sid);
@@ -330,8 +376,11 @@ export function createApp({
     const sid = c.req.param("sid");
     const data = await body(c);
     const minutes = Math.min(Number(data.minutes) || 0, 240);
+    // Extending a running block keeps its start. The overlay uses it for the share of the time left.
+    const running = await store.get(`block:${sid}`);
+    const from = running?.from && running.until > now() ? running.from : now();
     if (minutes <= 0) await store.del(`block:${sid}`);
-    else await store.set(`block:${sid}`, { label: clip(data.label, 80) || "Exercise time", until: now() + minutes * 60_000 });
+    else await store.set(`block:${sid}`, { label: clip(data.label, 80) || "Exercise time", from, until: now() + minutes * 60_000 });
     invalidate(sid);
     return c.json({ ok: true });
   });

@@ -42,6 +42,9 @@ export const presetPolls = [
   { text: "Which case notion fits the offer process best?", options: ["Application", "Offer", "Application with its offers"] },
 ];
 
+// The line under an open poll in the OBS overlay, when the overlay does not show the link to the session page.
+export const overlayHint = "Vote in your notebook or on the training page";
+
 export function checkAnswer(exercise, raw) {
   const value = parseNumber(raw);
   if (value == null) return { ok: false, message: "Enter a number." };

@@ -101,3 +101,38 @@ test("reports whether a session is active", async () => {
   assert.equal((await (await app.request("/api/active?sid=old")).json()).active, false);
   assert.equal((await (await createApp({}).request("/api/active?sid=nhr26")).json()).active, false);
 });
+
+test("the overlay shows only what the presenter chose", async () => {
+  const app = createApp({ cacheMs: 0 });
+  const key = { "x-presenter-key": "dev" };
+  const overlay = async () => (await app.request(`/api/overlay?sid=${sid}`)).json();
+  assert.equal((await app.request(`/api/present/${sid}/overlay`, json("PUT", { poll: "results" }))).status, 401);
+  await app.request(`/api/present/${sid}/poll`, json("POST", { text: "Pace?", options: ["Fast", "OK"] }, key));
+  const poll = (await (await app.request(`/api/live?sid=${sid}&pid=${pid}`)).json()).poll;
+  await app.request("/api/vote", json("POST", { sid, pid, poll: poll.id, option: 1 }));
+  let o = await overlay();
+  assert.deepEqual(o.poll, { text: "Pace?", total: 1 });
+  await app.request(`/api/present/${sid}/overlay`, json("PUT", { poll: "results", voters: false, item: "Chapter 1" }, key));
+  o = await overlay();
+  assert.deepEqual([o.item, o.poll.counts, o.poll.total], ["Chapter 1", [0, 1], null]);
+  await app.request(`/api/present/${sid}/block`, json("PUT", { minutes: 10 }, key));
+  const from = (await overlay()).block.from;
+  await app.request(`/api/present/${sid}/block`, json("PUT", { minutes: 20 }, key));
+  assert.equal((await overlay()).block.from, from);
+  await app.request(`/api/present/${sid}/overlay`, json("PUT", { shown: false }, key));
+  assert.deepEqual(Object.keys(await overlay()), ["shown", "serverTime"]);
+  await app.request(`/api/present/${sid}/reset`, json("POST", { scope: "all", confirm: sid }, key));
+  assert.equal((await overlay()).shown, true);
+});
+
+test("requests share one state read, and a null body is a bad request", async () => {
+  const { createStore } = await import("../src/store.js");
+  const inner = createStore();
+  let gets = 0;
+  const store = new Proxy(inner, { get: (t, k) => (k === "get" ? (...a) => { gets += 1; return t.get(...a); } : t[k]) });
+  const app = createApp({ store });
+  await Promise.all(Array.from({ length: 10 }, () => app.request(`/api/live?sid=${sid}&pid=${pid}`)));
+  assert.equal(gets, 4);
+  const r = await app.request("/api/vote", { method: "POST", headers: { "content-type": "application/json" }, body: "null" });
+  assert.equal(r.status, 400);
+});
